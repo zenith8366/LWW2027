@@ -1,0 +1,70 @@
+# 策略与运行时参数（可调参数的唯一出处；改完在 config/CHANGELOG.md 留一行）
+# 与 board.yaml 分工：board.yaml 是规则，这份是"我们打算怎么打"。
+schema_version: "1.0.0"
+
+# 目标球门中心（场地坐标 F，mm）。原点=己方发车区中心，X 指向对方。
+# 己方球门在身后，所以 x 为负。
+goals:
+  self_goal_xy: [-1150.0, 0.0]
+  enemy_goal_xy: [1150.0, 0.0]
+
+perf:
+  yolo_hz: 5           # A 层：全图 14 类
+  near_hz: 15          # B 层：近场 HSV（1.5 m 内翻面与阵营判定）
+  near_range_mm: 1500
+
+tracking:
+  gate_mm: 120         # 同一个 ID 的相邻帧最大位移
+  max_age_s: 0.5       # 超过则标 LOST，但仍保留轨迹
+  remove_after_s: 3.0  # 超过则剔除
+  min_hits_to_relabel: 3
+
+pose:
+  rate_hz: 50
+  vision_fix_period_s: 2.5
+  resid_gate_mm: 80
+  heading_gate_deg: 8
+  min_confidence: 0.30
+  q_pos: 2.0
+  q_yaw: 0.05
+
+tof:
+  enabled: true
+  timing_budget_ms: 33
+  valid_min_mm: 50
+  valid_max_mm: 800
+  jump_alarm_mm: 200
+  # 两点标定 d_real = a*d_raw + b；未标定时 a=1,b=0
+  calib:
+    front: [1.0, 0.0]
+    rear:  [1.0, 0.0]
+    left:  [1.0, 0.0]
+    right: [1.0, 0.0]
+
+comm:
+  port: "/dev/ttyAMA0"
+  baud: 115200
+  status_hz: 20
+  ack_timeout_ms: 200
+  retry_times: 3
+  stale_ms: 100
+
+fault:
+  battery_warn_v: 10.8
+  battery_stop_v: 10.0
+  stall_duty_pct: 85
+  stall_speed_mm_s: 5
+  stall_hold_ms: 400
+  frame_gap_alarm_ms: 200
+  cpu_temp_alarm_c: 80
+
+decision:
+  max_push_time_s: 10
+  max_retries: 2
+  prefer_reverse_within_deg: 90     # |方位角| > 90° 用后推板
+  time_weight:
+    early: 1.0                      # >80 s
+    mid: 1.25                       # 40–80 s
+    late: 1.5                       # <40 s
+  min_displacement_mm: 50           # 判"推到了"的最小位移
+  settle_var_mm2: 5                 # 判"停住了"的三帧方差

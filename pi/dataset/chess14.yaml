@@ -1,0 +1,23 @@
+# 14 类棋子（唯一真源）。顺序一旦定下就不要再改：
+# 训练标签 id ↔ 导出 ONNX 的类别索引 ↔ yolo/class_mapping.py 必须完全一致。
+# 命名规则：颜色拼音 + "_" + 棋子拼音（hong = 红，bai = 白）。
+path: ./chess_dataset
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: hong_shuai    # 红帅 10
+  1: hong_che      # 红车  5
+  2: hong_ma       # 红马  3
+  3: hong_pao      # 红炮  3
+  4: hong_xiang    # 红相  2
+  5: hong_shi      # 红仕  2
+  6: hong_bing     # 红兵  1
+  7: bai_jiang     # 白将 10
+  8: bai_che       # 白车  5
+  9: bai_ma        # 白马  3
+  10: bai_pao      # 白炮  3
+  11: bai_xiang    # 白象  2
+  12: bai_shi      # 白士  2
+  13: bai_zu       # 白卒  1

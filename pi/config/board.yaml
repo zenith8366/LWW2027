@@ -1,0 +1,31 @@
+# 场地与车体（只读，全部来自 PDF 规程；改这里等于改规则）
+# 单位统一 mm / kg。坐标定义见 pieces.py 与文档《内部规范》§1.2。
+schema_version: "1.0.0"
+
+field:
+  length_mm: 3000          # 围挡内净尺寸，X 方向
+  width_mm: 2000           # 围挡内净尺寸，Y 方向
+  wall_height_mm: 300      # 四周挡板高度（2026 新规，旧版 80，作废）
+  start_zone_mm: [300, 300]    # 发车区
+  goal_zone_mm: [400, 600]     # 球门区（宽×深）
+  drop_zone_mm: [600, 600]     # 中央棋子堆放区
+
+piece:
+  diameter_mm: 67
+  thickness_mm: 17
+  total_per_side: 16
+  max_score_per_side: 45
+
+robot:
+  max_size_mm: [300, 300, 300]  # 含推板与展开机构
+  max_mass_kg: 2.5              # 含电池与全部附件
+  pusher_clearance_mm: 10       # 推板下沿离地；必须 < 棋子厚度 17
+  pusher_depth_mm: 40           # 前后两块推板的推出深度，越深越难塞进低矮缝隙
+  wheel_diameter_mm: 65.0       # 实测后改（四轮取平均）
+  track_mm: 240.0               # 左右轮接地中心距
+  slip_factor: 0.95             # 原地转 90° 实测角 / 指令角
+
+match:
+  main_time_s: 120
+  golden_goal_time_s: 60
+  max_actions: 8               # 120 s 内现实可完成的有效动作数

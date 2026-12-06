@@ -1,0 +1,7 @@
+# 树莓派 5 板端依赖（与《内部规范》§1.3 的 lock 约定配合）
+# 版本号仅为示例下限，实际上板前用 pip freeze 回填 requirements.lock.pi
+numpy==1.26.4
+opencv-python-headless==4.10.0.84
+onnxruntime==1.20.1
+PyYAML==6.0.2
+pyserial==3.5
