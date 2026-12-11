@@ -39,14 +39,17 @@ class Pose:
 
 class TestCaptureWindow(unittest.TestCase):
     def test_constants(self):
-        self.assertEqual(BAND_HALF, 140.0)
+        self.assertEqual(BAND_HALF, 145.0)
         self.assertEqual(PIECE_R, 33.5)
-        self.assertEqual(CLEAR, 173.5)
+        self.assertEqual(CLEAR, 178.5)
 
     def test_three_in_a_row_fits(self):
-        # 三枚并排 201 mm，放在 280 板里：两侧各余 39.5
-        self.assertLess(3 * 67.0, 280.0)
-        self.assertAlmostEqual((280.0 - 3 * 67.0) / 2, 39.5)
+        # 三枚并排 201 mm，放在 290 板里：两侧各余 44.5
+        self.assertLess(3 * 67.0, 290.0)
+        self.assertAlmostEqual((290.0 - 3 * 67.0) / 2, 44.5)
+        # 四枚 268：几何上塞得进 290，但两侧各剩 11 mm，运动中必掉 → 仍判放不下
+        self.assertLess(4 * 67.0, 290.0)
+        self.assertLess((290.0 - 4 * 67.0) / 2, 20.0)
 
     def test_edge_of_band(self):
         """一枚子在走廊边缘：压线进，出线就兜不住。

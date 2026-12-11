@@ -21,9 +21,9 @@ import math
 from dataclasses import dataclass, field
 from typing import Iterable, List, Sequence
 
-BAND_HALF = 140.0          # 推板半宽（280/2）
+BAND_HALF = 145.0          # 推板半宽（290/2，实测）
 PIECE_R = 33.5             # 棋子半径（67/2）
-CLEAR = BAND_HALF + PIECE_R  # 173.5：子心到走廊中心线超过这个值就兜不住
+CLEAR = BAND_HALF + PIECE_R  # 178.5：子心到走廊中心线超过这个值就兜不住
 
 
 @dataclass(frozen=True)
@@ -34,6 +34,7 @@ class SwathCfg:
     cruise_speed: float = 600.0      # 转场速度 mm/s
     goal_stop_x: float = -1156.0     # 车心停在这里时，子已整体入区
     car_half_w: float = 130.0        # 车宽一半（260/2）
+    car_half_len: float = 150.0      # 车长一半（300/2，已到规则上限）
     turn_penalty_s: float = 2.5      # 需要掉一次头的时间成本
     start_slack: float = 20.0        # 起点再往外留一点，别贴着子起步
     max_stroke_mm: float = 1600.0    # 一条走廊最长推多远（再长会散）
@@ -135,7 +136,7 @@ def enumerate_swaths(pieces: Sequence, pose, cfg: SwathCfg | None = None,
         band = [p for p in own if _in_band(p.y_mm, y0, cfg.clear)]
         if not band:
             continue
-        x_start = max(p.x_mm for p in band) + cfg.car_half_w + 15.0 + cfg.start_slack
+        x_start = max(p.x_mm for p in band) + cfg.car_half_len + 15.0 + cfg.start_slack
         x_end = cfg.goal_stop_x
         stroke = x_start - x_end
         if stroke < 60.0:                      # 子已经贴着门，没什么可推的
