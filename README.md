@@ -1,5 +1,7 @@
 # 智能车光电象棋对抗 · 工程结构
 
+> **仓库**：<https://github.com/zenith8366/LWW2027>　（克隆：`git clone https://github.com/zenith8366/LWW2027.git`）
+
 本仓库 = **五份方案文档 + 一份官方规程 + 两套代码骨架**。文档说明"为什么"，代码骨架说明"在哪写"。
 
 ```
