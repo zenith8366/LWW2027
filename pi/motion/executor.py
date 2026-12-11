@@ -18,6 +18,7 @@ import time
 
 from pieces import ActionType, MotionPlan, MotionStep
 
+from .calib import MotorCalib
 from .robot_interface import RobotInterface
 from .types import FaultCode, MotionResult, MotionState, StepRecord
 
@@ -40,12 +41,13 @@ _ACTION_NAME = {
 class MotionExecutor:
     def __init__(self, robot: RobotInterface, *, max_retries: int = 1,
                  retry_backoff_ms: int = 150, clock=time.monotonic,
-                 sleep=time.sleep) -> None:
+                 sleep=time.sleep, calib: MotorCalib | None = None) -> None:
         self.robot = robot
         self.max_retries = max_retries
         self.retry_backoff_ms = retry_backoff_ms
         self.clock = clock
         self._sleep = sleep
+        self.calib = calib or MotorCalib()
         self.working_end = 0          # 0 前板 / 1 后板，SWITCH_END 改写
 
     # ---- 对外 -------------------------------------------------------------
@@ -137,7 +139,9 @@ class MotionExecutor:
                 return False, FaultCode.BAD_PARAM
             if abs(step.distance_mm) < 1.0:
                 return True, FaultCode.NONE          # 0 行程：别发一帧让车动一下
-            h = self.robot.move_distance(step.distance_mm, step.speed_mm_s)
+            dist = self.calib.distance(step.distance_mm)
+            speed = self.calib.speed(step.speed_mm_s)
+            h = self.robot.move_distance(dist, speed)
             return self._wait(h)
 
         if step.action_type is ActionType.ROTATE:
@@ -149,8 +153,16 @@ class MotionExecutor:
         if step.action_type is ActionType.PUSH:
             if step.speed_mm_s <= 0:
                 return False, FaultCode.BAD_PARAM
-            h = self.robot.push(step.distance_mm, step.speed_mm_s)
-            return self._wait(h)
+            # 预紧 + 主推：两帧 PUSH，距离已按正反系数标定。
+            # 背隙（1~2°，约 1~2 mm 空程）不先贴死，主推前 30~80 ms 是空转的。
+            for dist, speed in self.calib.push_sequence(step.distance_mm, step.speed_mm_s):
+                if abs(dist) < 0.5:
+                    continue
+                h = self.robot.push(dist, speed)
+                ok, fault = self._wait(h)
+                if not ok:
+                    return False, fault
+            return True, FaultCode.NONE
 
         log.error("[FAULT] code=0x07 stage=executor action=dispatch result=未知动作")
         return False, FaultCode.BAD_PARAM

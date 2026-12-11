@@ -60,6 +60,17 @@ motion:
   push_distance_mm: 900      # 单次推棋最大行程
   timeout_margin_ms: 800     # 超时 = 理论耗时 + 这个余量
 
+  # 四台 JGB37-520 各自的正/反系数（1.0 = 不修，没标定过就别改）。
+  # 标定：直线 2 m 往返各 5 次，k = 目标 / 实测；方法见 docs/03-软件通信/电机正反标定.md
+  # 为什么需要：正反差 1~5%，跑 1.5 m 就是 45 mm —— 正好吃掉推板 280−201 剩下的 39 mm 余量。
+  motor_calib:
+    left:  {fwd: 1.00, rev: 1.00}
+    right: {fwd: 1.00, rev: 1.00}
+    preload:               # 推棋起步的预紧脉冲：先把背隙贴死，再上主推
+      ms: 100
+      speed_mm_s: 30
+      distance_mm: 3
+
 fault:
   battery_warn_v: 10.8
   battery_stop_v: 10.0
