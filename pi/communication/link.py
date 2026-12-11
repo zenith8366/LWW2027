@@ -54,6 +54,10 @@ class Link:
         self.last_motion_event: tuple[int, int] | None = None
         self.fault_flags = 0
 
+        # 运动层（motion.RobotInterface）从这里取 MOTION_EVENT：
+        # 队列只放"走完了/失败了"，深度 64 足够，满了宁可丢也不阻塞 RX 线程。
+        self.motion_events: "queue.Queue[tuple[int, int]]" = queue.Queue(maxsize=64)
+
         self._threads = [
             threading.Thread(target=self._rx_loop, name="rx", daemon=True),
             threading.Thread(target=self._tx_loop, name="tx", daemon=True),
@@ -97,6 +101,17 @@ class Link:
             return None
         return st
 
+    # ---- 运动层要用的两个口子 --------------------------------------------
+    def take_motion_event(self) -> "tuple[int, int] | None":
+        """非阻塞取一条 MOTION_EVENT；没有就返回 None。"""
+        try:
+            return self.motion_events.get_nowait()
+        except queue.Empty:
+            return None
+
+    def poll(self) -> None:
+        """真链路由 RX 线程喂数据，这里不需要做什么；留给 RobotInterface 统一调用。"""
+
     # ---- 线程 -------------------------------------------------------------
     def _rx_loop(self) -> None:
         last_byte = time.monotonic()
@@ -134,6 +149,10 @@ class Link:
                 log.error("[FAULT] code=B-F07 stage=status err=%s", e)
         elif f.msg_id == P.MsgId.MOTION_EVENT and len(f.payload) >= 2:
             self.last_motion_event = (f.payload[0], f.payload[1])
+            try:
+                self.motion_events.put_nowait(self.last_motion_event)
+            except queue.Full:
+                log.warning("motion_events 队列满，丢弃 cmd=0x%02X", f.payload[0])
         elif f.msg_id == P.MsgId.FAULT_EVENT and len(f.payload) >= 1:
             log.error("[FAULT] stage=mcu code=0x%02X", f.payload[0])
             self.fault_flags |= 1 << 31

@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 模型与数据集（体积大，走 Release 或校内网盘，不进仓库）
+*.pt
+*.onnx
+*.rknn
+datasets/
+runs/
+
+# 标定产物（每台车各自生成，不要互相覆盖）
+pi/calibration/*.yaml
+pi/calibration/*.json
+!pi/calibration/.gitkeep
+
+# 现场日志与录屏
+logs/
+*.log
+*.mp4
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

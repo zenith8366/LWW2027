@@ -146,6 +146,7 @@ class TargetInfo:
     class_id: int
     target_x_mm: float
     target_y_mm: float
+    confidence: float = 1.0
 
 
 @dataclass
@@ -161,6 +162,20 @@ class MotionStep:
     @property
     def is_reverse(self) -> bool:
         return self.distance_mm < 0
+
+
+@dataclass
+class MotionPlan:
+    """决策层交给运动层的唯一产物（接口规范 §5.2）。
+
+    steps 里的距离/角度必须由路径规划算出来，不能照抄文档示例数值。
+    """
+
+    task_id: int
+    steps: list[MotionStep] = field(default_factory=list)
+    target: Optional[TargetInfo] = None
+    working_end: int = 0              # 0=前推板, 1=后推板；SWITCH_END 改这个
+    requires_vision_verify: bool = True
 
 
 @dataclass
