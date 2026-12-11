@@ -122,9 +122,28 @@ class BoardSnapshot:
     camera_id: str = "front"
     is_stable: bool = False
     is_valid: bool = False
+    # 对手车：视觉可选提供，缺省 None 时决策层自动关闭"对手项"（退化为纯自主）
+    opponent: Optional["OpponentSnapshot"] = None
 
     def alive(self) -> list[BoardPiece]:
         return [p for p in self.pieces if p.state == PieceState.TRACKED]
+
+
+@dataclass
+class OpponentSnapshot:
+    """对手车在**场地坐标系**下的位姿——和棋子同一套坐标，决策层才能直接比距离。
+
+    只要 x/y 就能跑（决策层只算"谁先到"）；yaw 与速度有则更准，没有就由相邻帧差分。
+    精度要求低：判据是 1.5 s 的到达时间差，±50 mm 足够。
+    """
+
+    x_mm: float
+    y_mm: float
+    yaw_deg: float = 0.0
+    vx_mm_s: float = 0.0
+    vy_mm_s: float = 0.0
+    confidence: float = 0.0
+    timestamp_ns: int = 0
 
 
 @dataclass
