@@ -28,7 +28,6 @@ class SafetySupervisor:
         self.stall_duty_pct = float(cfg.get("stall_duty_pct", 85))
         self.stall_speed_mm_s = float(cfg.get("stall_speed_mm_s", 5))
         self.stall_hold_ms = int(cfg.get("stall_hold_ms", 400))
-        self.stale_ms = int(cfg.get("status_stale_ms", 150))
 
         self._slow_until = 0.0        # 欠压降速的截止时刻
         self._stall_since: float | None = None
@@ -36,7 +35,11 @@ class SafetySupervisor:
 
     # ---- 发指令前的四道门 -------------------------------------------------
     def precheck(self, status, *, require_status: bool = True) -> FaultCode | None:
-        """返回 None 表示放行；否则就是否决原因。"""
+        """返回 None 表示放行；否则就是否决原因。
+
+        新鲜度不在这里判：Link.status() 已经按 comm.stale_ms 返回 None，
+        两处各设一个阈值只会让人搞不清到底谁在拦。
+        """
         if status is None:
             if require_status:
                 return FaultCode.STATUS_STALE

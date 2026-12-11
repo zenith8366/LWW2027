@@ -98,6 +98,18 @@ def p_stop() -> bytes:
     return b""
 
 
+def p_set_end(end: int) -> bytes:
+    """声明哪一端是作业端：0=前（+X），1=后（-X）。1 字节，与 STM32 的 MSG_SET_END 对齐。
+
+    注意：firmware/Core/Src/main.c 目前对 MSG_SET_END 只回 ACK（运动闭环是骨架），
+    所以车身侧要等电控把 SET_END 接进 motion 模块之后才真正生效；协议层先按文档发出去。
+    """
+    if end not in (0, 1):
+        raise ValueError("end 只能是 0（前）或 1（后）")
+    return struct.pack("<B", end)
+
+
+
 def p_emergency() -> bytes:
     return b""
 

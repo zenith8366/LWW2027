@@ -150,7 +150,7 @@ class TestExecutor(unittest.TestCase):
         res = ex.run(MotionPlan(task_id=1, steps=[
             MotionStep(ActionType.PUSH, distance_mm=80.0, speed_mm_s=60.0)]))
         self.assertEqual(res.state, MotionState.FAILED)
-        self.assertEqual(res.fault, FaultCode.REJECTED)
+        self.assertEqual(res.fault, FaultCode.BUSY)   # RES_BUSY 现在映射成 BUSY，不再是 REJECTED
         self.assertGreaterEqual(len(link.sent), 2, "失败后应重试一次")
 
     def test_switch_end_records_plate(self):

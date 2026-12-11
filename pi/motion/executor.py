@@ -23,6 +23,9 @@ from .types import FaultCode, MotionResult, MotionState, StepRecord
 
 log = logging.getLogger(__name__)
 
+# 值得重试的只有"车没动"这一类；行程超时说明位置已经不可信
+RETRYABLE = frozenset({FaultCode.STALL, FaultCode.COMM_LOST, FaultCode.BUSY})
+
 _ACTION_NAME = {
     ActionType.WAIT: "WAIT",
     ActionType.MOVE: "MOVE",
@@ -75,6 +78,9 @@ class MotionExecutor:
         rec = StepRecord(index=index, action=name, distance_mm=step.distance_mm,
                          angle_deg=step.angle_deg, speed_mm_s=step.speed_mm_s, note=step.note)
         t0 = self.clock()
+        if step.action_type is ActionType.WAIT:
+            rec.wait_ms = int(max(step.distance_mm, 0.0))
+            rec.distance_mm = 0.0
 
         for attempt in range(self.max_retries + 1):
             ok, fault = self._dispatch(step)
@@ -88,10 +94,14 @@ class MotionExecutor:
                 return rec
 
             rec.fault = fault
-            if attempt < self.max_retries:
-                log.warning("[MOTION] step=%d %s 失败(%s)，复位后重试", index + 1, name, fault.name)
+            # 只重试"车没动"的失败（堵转/串口丢），行程类超时一律不复位直接报错：
+            # 位置已经未知，再发同一条距离只会把误差叠上去。
+            if fault in RETRYABLE and attempt < self.max_retries:
+                log.warning("[MOTION] step=%d %s 失败(%s)，停车后重试", index + 1, name, fault.name)
                 self.robot.stop()
                 self._sleep(self.retry_backoff_ms / 1000.0)
+            else:
+                break          # 不重试的故障要立刻跳出，否则 for 会继续下一轮
 
         rec.ok = False
         rec.elapsed_ms = int((self.clock() - t0) * 1000)
@@ -99,7 +109,9 @@ class MotionExecutor:
 
     def _dispatch(self, step: MotionStep) -> tuple[bool, FaultCode]:
         if step.action_type is ActionType.WAIT:
-            self._sleep(max(step.distance_mm, 0.0) / 1000.0 or 0.05)
+            ms = int(max(step.distance_mm, 0.0))
+            if ms:
+                self._sleep(ms / 1000.0)
             return True, FaultCode.NONE
 
         if step.action_type is ActionType.STOP:
@@ -108,6 +120,9 @@ class MotionExecutor:
 
         if step.action_type is ActionType.SWITCH_END:
             self.working_end = 1 if step.distance_mm < 0 or step.angle_deg >= 90.0 else 0
+            h = self.robot.set_end(self.working_end) if hasattr(self.robot, "set_end") else None
+            if h is not None and not self._wait(h)[0]:
+                return False, FaultCode.REJECTED
             log.info("[MOTION] 切换到%s推板", "后" if self.working_end else "前")
             return True, FaultCode.NONE
 
@@ -120,6 +135,8 @@ class MotionExecutor:
         if step.action_type is ActionType.MOVE:
             if step.speed_mm_s <= 0:
                 return False, FaultCode.BAD_PARAM
+            if abs(step.distance_mm) < 1.0:
+                return True, FaultCode.NONE          # 0 行程：别发一帧让车动一下
             h = self.robot.move_distance(step.distance_mm, step.speed_mm_s)
             return self._wait(h)
 
@@ -139,20 +156,22 @@ class MotionExecutor:
         return False, FaultCode.BAD_PARAM
 
     def _wait(self, handle) -> tuple[bool, FaultCode]:
-        if not handle.accepted and handle.result_code >= 0:
-            # 没发出去（参数越界 / 前置条件不满足）
-            code = FaultCode.REJECTED
-            try:
-                code = FaultCode(handle.result_code)
-            except ValueError:
-                pass
-            return False, code
+        if handle.sequence_id < 0:
+            return False, self._fault_of(handle.result_code)
+        if not handle.accepted and handle.result_code >= 0 and not handle.sent_at:
+            return False, self._fault_of(handle.result_code)
 
         self.robot.wait_result(handle)
         if handle.completed:
             return True, FaultCode.NONE
-        if "超时" in handle.message:
-            return False, FaultCode.TIMEOUT
-        if "堵转" in handle.message:
-            return False, FaultCode.STALL
-        return False, FaultCode.REJECTED
+        return False, self._fault_of(handle.result_code)
+
+    @staticmethod
+    def _fault_of(code: int) -> FaultCode:
+        """result_code 现在只装 FaultCode；越界一律按 REJECTED 处理。"""
+        try:
+            return FaultCode(int(code))
+        except ValueError:
+            return FaultCode.REJECTED
+
+

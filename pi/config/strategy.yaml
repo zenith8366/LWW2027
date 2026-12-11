@@ -59,7 +59,6 @@ motion:
   max_w_deg_s: 90            # 原地转再快陀螺积分会飘
   push_distance_mm: 900      # 单次推棋最大行程
   timeout_margin_ms: 800     # 超时 = 理论耗时 + 这个余量
-  status_stale_ms: 150       # STATUS 超过这么久没更新就不许发指令（B-F06）
 
 fault:
   battery_warn_v: 10.8

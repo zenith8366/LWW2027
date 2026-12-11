@@ -22,6 +22,13 @@ from .types import CommandHandle, FaultCode, MotionEvent, MotionLimits
 
 log = logging.getLogger(__name__)
 
+# STM32 的 result 码（proto.h RES_*）；与 FaultCode 是两个域，不能直接互转
+RESULT_OK = 0x00
+RES_CRC_CODE = 0x01
+RES_BAD_PARAM_CODE = 0x02
+RES_BUSY_CODE = 0x03
+RESULT_ABORTED = 0x04
+
 #: STM32 proto.h 的 motion result 枚举（0 = 完成）
 RESULT_OK = 0x00
 RESULT_ABORTED = 0x01
@@ -43,6 +50,7 @@ class RobotInterface:
         self._active: dict[int, int] = {}     # seq -> msg_id（等 MOTION_EVENT 用）
         self._timeouts: dict[int, int] = {}
         self._done: dict[int, int] = {}       # seq -> MOTION_EVENT result
+        self._stop_epoch = 0.0                # 最近一次 stop/estop 的时刻
 
     # ---- 内部：发一帧 ------------------------------------------------------
     def _next_seq(self) -> int:
@@ -50,16 +58,25 @@ class RobotInterface:
             self._seq = (self._seq + 1) & 0xFFFF
             return self._seq
 
-    def _send(self, msg_id: int, payload: bytes) -> CommandHandle:
+    def _send(self, msg_id: int, payload: bytes,
+              timeout_ms: int | None = None, expect_event: bool = True) -> CommandHandle:
+        """发一帧并登记句柄。
+
+        句柄、超时都要在 send() 之前登记：FakeLink 会在 send 里就地回 ACK/事件，
+        先发后登记就会丢（真串口虽然慢 10 ms，但没有理由留这个竞态）。
+        """
         seq = self._next_seq()
-        handle = CommandHandle(sequence_id=seq)
+        handle = CommandHandle(sequence_id=seq, sent_at=self.clock())
 
         def on_ack(result: int) -> None:
             with self._lock:
                 self._ack[seq] = result
 
         with self._lock:
-            self._active[seq] = int(msg_id)
+            if expect_event:
+                self._active[seq] = int(msg_id)      # 只有会回 MOTION_EVENT 的指令才登记
+            if timeout_ms is not None:
+                self._timeouts[seq] = int(timeout_ms)
         self.link.send(msg_id, payload, on_ack, wait_ack=True)
         return handle
 
@@ -94,9 +111,9 @@ class RobotInterface:
             return self._reject("前置条件不满足", gate)
 
         speed = self.safety.cap_speed(speed_mm_s)
-        h = self._send(P.MsgId.MOVE_DISTANCE, P.p_move_distance(distance_mm, speed))
+        h = self._send(P.MsgId.MOVE_DISTANCE, P.p_move_distance(distance_mm, speed),
+                       timeout_ms or self.limits.timeout_for(distance_mm, speed))
         h.message = f"MOVE {distance_mm:.0f}mm @{speed:.0f}mm/s"
-        self._timeouts[h.sequence_id] = timeout_ms or self.limits.timeout_for(distance_mm, speed)
         return h
 
     def rotate(self, angle_cdeg: int, angular_speed_cdeg_s: int,
@@ -111,11 +128,11 @@ class RobotInterface:
             self.safety.log_fault(gate, "robot_api", "rotate", "precheck")
             return self._reject("前置条件不满足", gate)
 
-        h = self._send(P.MsgId.ROTATE, P.p_rotate(angle_deg, w_deg_s))
-        h.message = f"ROTATE {angle_deg:.1f}° @{w_deg_s:.0f}°/s"
         # 转角按角速度算，最短也要给 400 ms
-        self._timeouts[h.sequence_id] = timeout_ms or max(
+        budget = timeout_ms or max(
             400, int(abs(angle_deg) / max(w_deg_s, 1.0) * 1000) + self.limits.timeout_margin_ms)
+        h = self._send(P.MsgId.ROTATE, P.p_rotate(angle_deg, w_deg_s), budget)
+        h.message = f"ROTATE {angle_deg:.1f}° @{w_deg_s:.0f}°/s"
         return h
 
     def push(self, distance_mm: float, speed_mm_s: float,
@@ -129,20 +146,34 @@ class RobotInterface:
             return self._reject("前置条件不满足", gate)
 
         speed = self.safety.cap_speed(speed_mm_s)
-        h = self._send(P.MsgId.PUSH, P.p_push(distance_mm, speed))
-        h.message = f"PUSH {distance_mm:.0f}mm @{speed:.0f}mm/s"
         # 推棋要留出"顶住不走"的时间，超时比纯运动宽 1.5 s
-        self._timeouts[h.sequence_id] = timeout_ms or (
-            self.limits.timeout_for(distance_mm, speed) + 1500)
+        budget = timeout_ms or (self.limits.timeout_for(distance_mm, speed) + 1500)
+        h = self._send(P.MsgId.PUSH, P.p_push(distance_mm, speed), budget)
+        h.message = f"PUSH {distance_mm:.0f}mm @{speed:.0f}mm/s"
+        return h
+
+    def set_end(self, end: int) -> CommandHandle:
+        """告诉 STM32 哪一端是作业端（0=前，1=后）。前后镜像推板靠这条指令落地。"""
+        if end not in (0, 1):
+            return self._reject(f"end 只能是 0/1，收到 {end}", FaultCode.BAD_PARAM)
+        h = self._send(P.MsgId.SET_END, P.p_set_end(end), 300, expect_event=False)
+        h.message = f"SET_END {'后' if end else '前'}"
         return h
 
     def stop(self) -> None:
+        """正常停车：同时作废所有在等结果的句柄，别让上层干等到超时。"""
+        with self._lock:
+            self._stop_epoch = self.clock()
+            self._active.clear()
         self.link.send(P.MsgId.STOP, P.p_stop(), None, wait_ack=False)
 
     def emergency_stop(self) -> None:
         """不等 ACK，不限速，不查状态 —— 这是最后一道闸。"""
         with self._lock:
+            self._stop_epoch = self.clock()
             self._active.clear()
+            self._ack.clear()
+            self._done.clear()
         self.link.emergency_stop()
 
     def get_status(self):
@@ -154,8 +185,10 @@ class RobotInterface:
 
     # ---- 等结果 -----------------------------------------------------------
     def wait_result(self, handle: CommandHandle, timeout_ms: int | None = None) -> CommandHandle:
-        """阻塞到 MOTION_EVENT 或超时。堵转会被提前打断（B-F09）。"""
-        if handle.accepted is False and handle.result_code >= 0:
+        """阻塞到 MOTION_EVENT / ACK 拒绝 / 堵转 / 超时 / 被 stop 打断。"""
+        if handle.sequence_id < 0:
+            return handle                      # 参数阶段就被拒了，没什么可等
+        if handle.done():
             return handle
 
         seq = handle.sequence_id
@@ -164,8 +197,16 @@ class RobotInterface:
 
         acked = False
         while self.clock() < deadline:
-            if hasattr(self.link, "poll"):
-                self.link.poll()
+            # 先看是不是被 stop/estop 作废了：一秒都不用再等
+            if self._stop_epoch and handle.sent_at <= self._stop_epoch:
+                handle.completed = False
+                handle.result_code = int(FaultCode.STOPPED)
+                handle.message += " | 被 stop() 打断"
+                return handle
+
+            poll = getattr(self.link, "poll", None)
+            if callable(poll):
+                poll()
             self._collect()
 
             if not acked:
@@ -174,7 +215,8 @@ class RobotInterface:
                 if res is not None:
                     acked = True
                     handle.accepted = res == RESULT_OK
-                    handle.result_code = res
+                    handle.mcu_result = res
+                    handle.result_code = int(self._fault_from_mcu(res))
                     if not handle.accepted:
                         handle.completed = False
                         handle.message += f" | ACK 拒绝 result=0x{res:02X}"
@@ -185,18 +227,21 @@ class RobotInterface:
                 done_result = self._done.pop(seq, None)
             if done_result is not None:
                 handle.completed = done_result == RESULT_OK
-                handle.result_code = done_result
+                handle.mcu_result = done_result
+                handle.result_code = int(self._fault_from_mcu(done_result))
                 if not handle.completed:
                     handle.message += f" | STM32 回报 result=0x{done_result:02X}"
                 return handle
             if acked and not still:
                 handle.completed = True
+                handle.result_code = RESULT_OK
                 return handle
 
             if self.safety.watch_stall(self.status()):
-                self.safety.log_fault(FaultCode.STALL, "robot_api", "wait", "duty>85%&v<5mm/s")
+                self.safety.log_fault(FaultCode.STALL, "robot_api", "wait",
+                                      "duty>85% and v<5mm/s")
                 handle.completed = False
-                handle.result_code = RESULT_ABORTED
+                handle.result_code = int(FaultCode.STALL)
                 handle.message += " | 堵转"
                 return handle
 
@@ -204,11 +249,25 @@ class RobotInterface:
 
         handle.accepted = handle.accepted or acked
         handle.completed = False
+        handle.result_code = int(FaultCode.TIMEOUT)
         handle.message += f" | 超时 {timeout_ms} ms"
         self.safety.log_fault(FaultCode.TIMEOUT, "robot_api", "wait", f"{timeout_ms}ms")
         return handle
 
     # ---- 辅助 -------------------------------------------------------------
+    @staticmethod
+    def _fault_from_mcu(res: int | None) -> FaultCode:
+        """STM32 的 result 码 → 本地 FaultCode。两个域编号会撞，必须显式映射。"""
+        if res in (None, RESULT_OK):
+            return FaultCode.NONE
+        if res == RES_BUSY_CODE:
+            return FaultCode.BUSY
+        if res == RES_BAD_PARAM_CODE:
+            return FaultCode.BAD_PARAM
+        if res == RES_CRC_CODE:
+            return FaultCode.COMM_LOST
+        return FaultCode.REJECTED
+
     def _reject(self, why: str, code: FaultCode) -> CommandHandle:
         log.warning("拒绝指令：%s", why)
         h = CommandHandle(sequence_id=-1, accepted=False, completed=False,

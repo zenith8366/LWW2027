@@ -34,6 +34,8 @@ class FaultCode(IntEnum):
     TIMEOUT = 8          # 动作超时
     REJECTED = 9         # STM32 回 BUSY / REJECTED
     PRECONDITION = 10    # 前置条件不满足（位姿不可信、未声明工作端）
+    STOPPED = 11         # 被主动 stop() / emergency_stop() 打断
+    BUSY = 12            # STM32 回 RES_BUSY：现在忙，等等重发
 
 
 #: FaultCode → 附录 B 编号，日志里成对出现，便于现场按表排查
@@ -56,9 +58,15 @@ class CommandHandle:
     completed: bool = False     # MOTION_EVENT 是否回报"走完了"
     result_code: int = -1
     message: str = ""
+    sent_at: float = 0.0        # 入队时刻（monotonic），用于 stop 打断与超时归因
+    mcu_result: int | None = None   # STM32 原始 result 码（0x01..0x04），与 FaultCode 分开存
 
     def __bool__(self) -> bool:
-        return self.accepted and self.completed
+        return self.done()
+
+    def done(self) -> bool:
+        """成功 = 被接收 + 收到完成事件。"""
+        return bool(self.accepted and self.completed)
 
 
 @dataclass
@@ -75,6 +83,7 @@ class StepRecord:
 
     index: int
     action: str
+    wait_ms: int = 0            # 仅 WAIT 用：它睡的是时间，不是距离
     distance_mm: float = 0.0
     angle_deg: float = 0.0
     speed_mm_s: float = 0.0
