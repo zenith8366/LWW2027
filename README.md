@@ -45,10 +45,13 @@
 │   ├── dataset/chess14.yaml# 【WSL 已有】14 类，顺序即模型输出通道
 │   ├── yolo/               # 新增：detector.py（onnxruntime 前处理/NMS）、class_mapping.py
 │   ├── tracking/tracker.py # 新增：单应性投影 + 最近邻关联 + LOST 状态
-│   ├── decision/           # 新增：scoring.py（计分与风险）、planner.py（选目标）、state_machine.py（推棋状态机）
+│   ├── decision/           # 新增：scoring.py（计分与风险）、planner.py（选目标）、arbiter.py（簇仲裁 + 两条分支）
+│   │   └── state_machine.py# 新增：推棋状态机（IDLE→TRACK→ALIGN→PUSH→VERIFY）
+│   ├── motion/             # 新增：kinematics.py / purepursuit.py / pid.py / push.py / safety.py
 │   ├── communication/      # 新增：protocol.py（帧/CRC/载荷）、link.py（三线程 + ACK 重传）
 │   ├── pipeline.py         # 新增：把上面串起来的 dry-run / 实机通路
-│   ├── tests/              # 新增：unittest，协议/几何/类别/评分
+│   ├── tools/policy_lab/   # 新增：蒙特卡洛仿真台（单枚 vs 簇 / 拔分 / 造簇）＋ motion_demo.py
+│   ├── tests/              # 新增：unittest，协议/几何/类别/评分/状态机/仲裁/运动
 │   ├── calibration/        # 标定输出目录（front/rear 单应性、内参）
 │   └── requirements.txt
 │
@@ -71,7 +74,7 @@
 ```bash
 # 只跑逻辑（不需要相机、不需要 STM32）
 cd pi
-python -m unittest discover -s tests -t .     # 37 个用例，应全绿
+python -m unittest discover -s tests -p "test_*.py"   # 62 个用例，应全绿（缺 PyYAML 时 2 例 skip）
 python pipeline.py --dry-run --frames 3       # 假数据跑一遍决策，打印下发指令
 
 # 真机（WSL 里那份完整工程）
@@ -83,9 +86,10 @@ taskset -c 0-2 python main.py --mode auto
 
 | 模块 | 状态 |
 |---|---|
-| 帧协议 / CRC / 解析器、坐标变换、类别映射、计分与规划 | ✅ 已实现，有单测（37 例） |
+| 帧协议 / CRC / 解析器、坐标变换、类别映射、计分与规划 | ✅ 已实现，有单测（62 例） |
 | 检测（ONNX 推理）、跟踪、位姿融合 | 🟡 代码骨架在，等权重与标定数据 |
-| 决策状态机、调度 | 🟡 骨架，关键分支留 TODO |
+| 决策：簇枚举 + 分/秒仲裁 + 两条分支（推簇 / 收尾拔分） | ✅ 已实现，有单测与 100 局仿真台 |
+| 运动层：差速运动学、纯跟踪、推棋三段、安全联锁 | ✅ 已实现，有单测与假 STM32 闭环自检 |
 | 相机取流、运动触发拍照 | ✅ WSL `~/vision_project` 里已实现，本副本未复制 |
 | 固件（电机斜坡 / 协议 / 超时 / STATUS） | 🟡 骨架，等 CubeMX 生成 HAL 初始化 |
 | 机械结构 | ❌ 未画（前后双推板、280–300 mm 板宽、10 mm 离地） |
