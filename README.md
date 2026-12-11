@@ -93,3 +93,37 @@ taskset -c 0-2 python main.py --mode auto
 - `main` 只放能跑的版本；每天收工前 push。
 - 提交信息：`<模块>: <做了什么>`，例如 `vision: 单应性标定改为 17 mm 平面`。
 - 赛前冻结：打 tag `freeze-YYYYMMDD`，之后只修"改完立刻能验证"的 bug。
+
+## 现在怎么跑（2026-12-11）
+
+```bash
+# 0) 依赖：树莓派上跑全链路才需要；只跑算法单测可以什么都不装
+pip install -r pi/requirements.txt          # 含 pyyaml / opencv / numpy
+
+# 1) 全量单测（8 个文件；没装 PyYAML 时读配置的 2 例会 skip，不算失败）
+cd pi
+PYTHONPATH=. python -m unittest discover -s tests -p "test_*.py"
+
+# 2) 决策层仿真台：三张表就是方案书附表里的数（不连硬件）
+PYTHONPATH=. python -m tools.policy_lab --games 200
+#    表1 单枚 24.4 / 三枚 43.2 —— 一趟一簇的收益
+#    表2 全场拔分 -0.9、95 s 后才拔 +6.3 —— 干扰只在收尾做
+#    表3 积极造簇 +1.9、捡现成的 +6.0 —— 造簇不划算
+
+# 3) 运动层自检（假 STM32，不出门）
+python tools/motion_demo.py --json
+
+# 4) 主链路干跑（无相机、无串口；会读 board/strategy 配置，需要 pyyaml）
+python pipeline.py --dry-run --frames 30
+```
+
+### 决策层怎么接
+
+* 入口是 `decision/planner.Planner`：`choose()` 选目标、`plan()` 出 `MotionStep` 序列。
+  `Planner(cluster_mode=True)` 按“一趟能带走几枚”评分（默认开）；`cluster_mode=False` 回退到逐枚评分，方便 A/B。
+* 想换自己的策略：只改 `decision/planner.py`，或直接实现一个 `choose()/plan()` 同名对象塞进 `pipeline.py`；
+  数据只用 `pieces.py` 里的 `BoardSnapshot / PoseSnapshot / MotionStep`，不碰串口与相机。
+* 纯仲裁版（吐整条 `MotionPlan`）在 `decision/arbiter.py`，带 12 例单测；它和 `planner` 的差别是
+  多了一层“簇几何 + 拔分窗口”，可直接替换。
+* 仿真台在 `tools/policy_lab/`（core/sim/pack/pack2），改完策略先在这里跑 200 局再上车。
+

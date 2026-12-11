@@ -9,6 +9,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pieces import PieceSide, PieceType, class_id, split_class_id  # noqa: E402
+try:
+    import yaml as _yaml  # noqa: F401
+    HAS_YAML = True
+except ImportError:                # 开发机没装 PyYAML 时，只跳过读配置文件的那两条
+    HAS_YAML = False
+
 from yolo.class_mapping import (MAX_SCORE_PER_SIDE, NUM_CLASSES,  # noqa: E402
                                 load_names, name_of, score_of,
                                 verify_score_table)
@@ -57,6 +63,7 @@ class TestScores(unittest.TestCase):
         self.assertEqual(name_of(13), "白卒")
 
 
+@unittest.skipUnless(HAS_YAML, "需要 PyYAML（pip install pyyaml）")
 class TestNamesFile(unittest.TestCase):
     def test_loads_and_matches(self):
         names = load_names("dataset/chess14.yaml")

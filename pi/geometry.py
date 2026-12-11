@@ -76,11 +76,10 @@ def load_homography(path: str | Path, expect_rms_mm: float = 5.0) -> np.ndarray:
         camera_sn: IMX219-0001
         captured_at: 2026-12-06
     """
-    import yaml
-
     p = Path(path)
     if not p.exists():
         raise FileNotFoundError(f"缺少单应性标定: {p}（跑 tools/calibrate_homography.py）")
+    import yaml
     with p.open("r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f) or {}
     H = np.asarray(cfg["homography"], dtype=np.float64)

@@ -14,6 +14,7 @@ import logging
 from geometry import bearing_to, dist_mm, is_behind
 from pieces import (ActionType, BoardPiece, BoardPoint, BoardSnapshot,
                             MotionStep, PieceSide, PoseSnapshot)
+from .arbiter import RateCfg, enumerate_clusters, rate_cluster
 from .scoring import Situation, evaluate, target_value
 
 log = logging.getLogger(__name__)
@@ -21,14 +22,27 @@ log = logging.getLogger(__name__)
 
 class Planner:
     def __init__(self, *, max_push_time_s: float = 10.0, prefer_reverse_deg: float = 90.0,
-                 self_goal_xy: tuple[float, float] = (0.0, 0.0)) -> None:
+                 self_goal_xy: tuple[float, float] = (0.0, 0.0),
+                 cluster_mode: bool = True) -> None:
         self.max_push_time_s = max_push_time_s
         self.prefer_reverse_deg = prefer_reverse_deg
         self.self_goal_xy = self_goal_xy
+        # cluster_mode：按“一趟能带走几枚”评分（仿真验证：单枚 24.4 → 三枚 43.2）
+        self.cluster_mode = cluster_mode
+        self.rate_cfg = RateCfg()
+        self.last_cluster = None
 
     def choose(self, snap: BoardSnapshot, pose: PoseSnapshot, self_side: PieceSide,
                remaining_s: float) -> tuple[BoardPiece | None, Situation]:
         situation = evaluate(snap, self_side)
+        if self.cluster_mode and situation.candidates:
+            clusters = enumerate_clusters(situation.candidates)
+            if clusters:
+                best = max(clusters, key=lambda c: rate_cluster(c, pose, self.rate_cfg).score)
+                self.last_cluster = best
+                top = max(best.pieces, key=lambda p: p.score)
+                return top, situation
+        self.last_cluster = None
         me = BoardPoint(pose.x_mm, pose.y_mm)
         best: tuple[float, BoardPiece] | None = None
         for p in situation.candidates:
@@ -44,6 +58,8 @@ class Planner:
         """给一枚棋子生成动作序列；倒推时 distance 为负。"""
         bearing = bearing_to(BoardPoint(piece.x_mm, piece.y_mm), pose.x_mm, pose.y_mm, pose.yaw_deg)
         use_rear = abs(bearing) > self.prefer_reverse_deg
+        push_len = min(900.0, dist_mm(BoardPoint(piece.x_mm, piece.y_mm),
+                                      BoardPoint(*self.self_goal_xy)) + 20.0)
         steps = [
             MotionStep(
                 action_type=ActionType.ROTATE,
@@ -60,7 +76,7 @@ class Planner:
             ),
             MotionStep(
                 action_type=ActionType.PUSH,
-                distance_mm=-120.0 if use_rear else 120.0,
+                distance_mm=-push_len if use_rear else push_len,
                 speed_mm_s=80.0,
                 note="push_rear" if use_rear else "push_front",
             ),

@@ -10,7 +10,10 @@ import logging
 import sys
 from pathlib import Path
 
-import yaml
+try:                      # 开发机可能没装 PyYAML；别让 import 阶段就炸
+    import yaml
+except ImportError:       # pragma: no cover
+    yaml = None
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 CONFIG_DIR = PROJECT_ROOT / "config"
@@ -25,6 +28,10 @@ def resolve(path) -> Path:
 
 
 def load_yaml(path) -> dict:
+    if yaml is None:
+        raise RuntimeError(
+            "读取配置需要 PyYAML：`pip install pyyaml`（或 `pip install -r requirements.txt`）。"
+            "纯算法单测不读配置，可以继续跑。")
     p = resolve(path)
     if not p.exists():
         raise FileNotFoundError(f"配置文件不存在: {p}")

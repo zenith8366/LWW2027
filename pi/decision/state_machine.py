@@ -15,7 +15,7 @@ import time
 from dataclasses import dataclass
 from enum import Enum, auto
 
-from pieces import BoardPiece, MotionStep
+from pieces import ActionType, BoardPiece, MotionStep
 
 
 class Phase(Enum):
@@ -53,26 +53,23 @@ class PushStateMachine:
 
     def _approach_steps(self, piece: BoardPiece, goal_xy: tuple[float, float],
                         use_rear: bool) -> list[MotionStep]:
-        from ..common.types import ActionType
-
-        # 站位点：在棋子背向球门的一侧，留出板厚 + 5 mm 余量
+        """站位点 = 棋子背向球门一侧 60 mm；推的距离 = 到球门的距离 + 20 mm 余量。"""
         gx, gy = goal_xy
         dx, dy = gx - piece.x_mm, gy - piece.y_mm
         n = math.hypot(dx, dy) or 1.0
         ux, uy = dx / n, dy / n
         stand_x = piece.x_mm - ux * 60.0
         stand_y = piece.y_mm - uy * 60.0
-        dist = -math.hypot(stand_x - piece.x_mm, stand_y - piece.y_mm) if use_rear else 0.0
+        push_len = min(900.0, n + 20.0)          # 单次 PUSH 上限 900 mm
         return [
-            MotionStep(ActionType.MOVE, distance_mm=0.0, note=f"goto({stand_x:.0f},{stand_y:.0f})"),
+            MotionStep(ActionType.MOVE, distance_mm=0.0,
+                       note=f"goto({stand_x:.0f},{stand_y:.0f})"),
             MotionStep(ActionType.ROTATE, angle_deg=0.0, note="face_goal"),
-            MotionStep(ActionType.PUSH, distance_mm=dist if use_rear else n, speed_mm_s=80.0,
-                       note="rear_push" if use_rear else "front_push"),
+            MotionStep(ActionType.PUSH, distance_mm=-push_len if use_rear else push_len,
+                       speed_mm_s=80.0, note="rear_push" if use_rear else "front_push"),
         ]
 
     def on_verify(self, moved_mm: float, yaw_delta_deg: float, settled: bool) -> tuple[Phase, list[MotionStep]]:
-        from ..common.types import ActionType
-
         ctx = self.ctx
         if ctx is None:
             self.phase = Phase.ABORT
