@@ -42,8 +42,10 @@ OPP_BLOCK_PENALTY_S = 0.8    # 对手横在路上：减速绕行
 class Kind(Enum):
     OWN_PUSH = "own_push"
     RAID = "raid"
-    SABOTAGE = "sabotage"
+    CLEAR = "clear"          # 把我方门区里的对方子清出去：门被堵时才有意义
     BLOCK = "block"
+    AVOID = "avoid"          # 主动脱离接触：撞车是严重违规，这一步是保险
+    SABOTAGE = "sabotage"    # 扫参证明几乎不参与决策，保留但不推荐启用
 
 
 @dataclass(frozen=True)
@@ -68,6 +70,8 @@ class Weights:
     own: float = 1.00
     raid_near_end: float = 1.00        # 剩余 < 25 s：拔分等于双倍
     raid_early: float = 0.30           # 早拔＝替对手省一趟，几乎没用
+    clear: float = 0.70                # 清门：保自己下一趟能进门
+    avoid: float = 0.50                # 避险：避免判罚，优先级低于得分但高于干扰
     sabotage_behind: float = 0.00      # 落后时不做，先自己得分
     sabotage_level: float = 0.45
     sabotage_ahead: float = 0.60       # 领先时更值得拖时间
@@ -85,7 +89,9 @@ class Weights:
         return {Kind.OWN_PUSH: lambda: self.own,
                 Kind.RAID: lambda: self.raid(ctx),
                 Kind.SABOTAGE: lambda: self.sabotage(ctx),
-                Kind.BLOCK: lambda: self.block}[kind]()
+                Kind.BLOCK: lambda: self.block,
+                Kind.CLEAR: lambda: self.clear,
+                Kind.AVOID: lambda: self.avoid}[kind]()
 
 
 # ---------------------------------------------------------------------------
@@ -170,6 +176,24 @@ def make_block(pose_xy, stand_xy, value_at_stake: float, *, opp_xy=None,
     return Action(Kind.BLOCK, stand_xy, 0.6 * float(value_at_stake),
                   route_cost(pose_xy, stand_xy, kind=Kind.BLOCK, opp_xy=opp_xy),
                   hold_s, note="挡路占位（只停不碰）")
+
+
+def make_clear(pose_xy, piece_xy, blocked_value: float, *, opp_xy=None) -> Action:
+    """清自家门区：把堵在门口的对方子推出去。
+
+    Δ 不是我得分，而是保住了下一趟——门被堵时，我们把子推到门口也进不去。
+    所以 value 传的是**下一趟本来能拿到的分**乘 0.6（清出去未必一次成功）。
+    """
+    return Action(Kind.CLEAR, piece_xy, 0.6 * float(blocked_value),
+                  route_cost(pose_xy, piece_xy, opp_xy=opp_xy),
+                  t_push_for(420.0), note="清门（把对方子推出我方门区）")
+
+
+def make_avoid(pose_xy, escape_xy, risk_points: float = 3.0) -> Action:
+    """主动脱离：撞车=严重违规，可能直接判负。这一步只花 1.5 s。"""
+    return Action(Kind.AVOID, escape_xy, float(risk_points),
+                  route_cost(pose_xy, escape_xy, pivots=0),
+                  1.5, note="避险脱离（让路，不接触）")
 
 
 def score(a: Action, ctx: Ctx, w: Weights = Weights()) -> float:

@@ -6,8 +6,8 @@ import unittest
 
 from decision.actions import (DROP, DROP_PENALTY_S, OPP_BLOCK_PENALTY_S,
                               PIVOT_CLEAR, T_PIVOT, Action, Ctx, Kind, Weights,
-                              make_block, make_own_push, make_raid,
-                              make_sabotage, rank, route_cost, score,
+                              make_avoid, make_block, make_clear, make_own_push,
+                              make_raid, make_sabotage, rank, route_cost, score,
                               t_push_for)
 
 
@@ -89,6 +89,31 @@ class TestActionShapes(unittest.TestCase):
         ranked = rank(acts, ctx())
         scores = [score(a, ctx()) for a in ranked]
         self.assertEqual(scores, sorted(scores, reverse=True))
+
+
+class TestClearAndAvoid(unittest.TestCase):
+    def test_clear_wins_when_door_is_blocked(self):
+        # 门被对方子堵住时，own_push 的 value 会掉到 0；clear 保住下一趟
+        blocked = make_own_push((400.0, 1000.0), (500.0, 1000.0), 0.0)
+        clear = make_clear((400.0, 1000.0), (380.0, 1000.0), 10.0)
+        ranked = rank([blocked, clear], ctx())
+        self.assertIs(ranked[0].kind, Kind.CLEAR)
+
+    def test_clear_value_is_discounted(self):
+        # 清出去未必一次成功：Δ = 0.6 × 下一趟的价值
+        a = make_clear((300.0, 1000.0), (380.0, 1000.0), 10.0)
+        self.assertAlmostEqual(a.value_gain, 6.0)
+
+    def test_avoid_is_cheap_and_positive(self):
+        a = make_avoid((300.0, 1000.0), (200.0, 1200.0))
+        self.assertGreater(score(a, ctx()), 0.0)
+        self.assertLess(a.t_exec, 2.0)          # 1.5 s，比一趟 17.5 s 便宜得多
+
+    def test_avoid_beats_sabotage(self):
+        c = ctx()
+        av = make_avoid((800.0, 1000.0), (700.0, 1100.0))
+        sb = make_sabotage((800.0, 1000.0), (2000.0, 1000.0), 10.0)
+        self.assertGreater(score(av, c), score(sb, c))
 
 
 if __name__ == "__main__":
