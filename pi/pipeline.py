@@ -74,6 +74,9 @@ def run(dry_run: bool, frames: int, cam_id: str, debug: bool) -> int:
         max_push_time_s=params["decision.max_push_time_s"],
         prefer_reverse_deg=params["decision.prefer_reverse_within_deg"],
         self_goal_xy=params.self_goal_xy,
+        field_origin=(params["field.start_zone_mm"][0] / 2.0,
+                      params["field.start_zone_mm"][1] / 2.0),
+        field_size=(params["field.length_mm"], params["field.width_mm"]),
     )
     log.info("场地 %dx%d mm，挡板 %d mm；每方 %d 分上限",
              params["field.length_mm"], params["field.width_mm"],

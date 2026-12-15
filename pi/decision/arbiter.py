@@ -1,7 +1,7 @@
 """决策层 · 仲裁：把「棋盘快照 + 自身位姿 + 剩余时间」变成一条 MotionPlan。
 
 三层结构：
-  1. `enumerate_clusters` —— 按簇几何挑候选（280 mm 推板 = 三枚并排 201 mm）；
+  1. `enumerate_clusters` —— 按簇几何挑候选（290 mm 推板 = 三枚并排 201 mm）；
   2. `rate_cluster`       —— 一趟的「分 / 秒」估计，分母是真实的四段耗时；
   3. `Arbiter.plan`       —— 两条分支：t > T_RAID 推簇；t ≤ T_RAID 且对方门区有子就拔分。
 
@@ -22,15 +22,15 @@ from pieces import (ActionType, BoardPiece, BoardSnapshot, MotionPlan, MotionSte
 # ----------------------------------------------------------------- 场地与车辆常数
 FIELD_W, FIELD_H = 3000.0, 2000.0
 GOAL_W = 400.0                          # 本方门区 x∈[0, 400]
-PLATE_W = 280.0                         # 推板宽度（v2 硬件）
+PLATE_W = 290.0                         # 推板宽度（实测 v3 硬件）
 PIECE_D = 67.0
-PIECE_GAP = 39.0                        # 单侧余量 = (280 - 3×67) / 2
-CLUSTER_LAT = PLATE_W - PIECE_GAP * 2   # 268 mm：横向能兜住的最大跨度
+PIECE_GAP = (PLATE_W - 3 * PIECE_D) / 2.0   # 单侧余量 = 44.5 mm（三枚并排 201 mm）
+CLUSTER_LAT = PLATE_W - PIECE_GAP * 2   # 201 mm：横向能兜住的最大跨度
 CLUSTER_DEP = 220.0                     # 纵向容许分散（一板扫过去）
 MAX_CLUSTER = 3
 
-V_CRUISE = 600.0                        # mm/s
-V_PUSH = 150.0
+V_CRUISE = 250.0                        # mm/s（strategy.yaml motion.max_speed_mm_s）
+V_PUSH = 135.0                          # mm/s（290 推板实测上限）
 A_MAX = 1500.0                          # mm/s²
 W_MAX = 90.0                            # deg/s
 T_ALIGN = 3.0                           # 两段式对准的经验值（运动层实测 6.2 s，含末段逼近）
@@ -52,7 +52,7 @@ def travel_time(dist_mm: float, v_mm_s: float = V_CRUISE) -> float:
     """加速—匀速—减速走完 dist 的耗时（秒）。"""
     if dist_mm <= 0:
         return 0.0
-    d_acc = v_mm_s * v_mm_s / A_MAX          # 单段加速距离
+    d_acc = v_mm_s * v_mm_s / (2.0 * A_MAX)   # 单段加速距离
     if dist_mm <= 2 * d_acc:
         v_peak = math.sqrt(dist_mm * A_MAX)
         return 2 * v_peak / A_MAX
@@ -100,7 +100,7 @@ def enumerate_clusters(pieces: Sequence[BoardPiece], *, max_n: int = MAX_CLUSTER
                        limit: int = 6) -> List[Cluster]:
     """贪心枚举：按分值降序撒种子，每个种子向外收同向邻子。
 
-    约束只有两条：横向跨度 ≤ lat（268 mm）、纵向分散 ≤ dep（220 mm）。
+    约束只有两条：横向跨度 ≤ lat（201 mm）、纵向分散 ≤ dep（220 mm）。
     这也是「三枚并排能带走、四枚要 268 mm 没余量」的直接翻译。
     """
     pts = [(p, *_piece_xy(p)) for p in pieces]

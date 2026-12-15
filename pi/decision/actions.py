@@ -75,7 +75,8 @@ class Weights:
     sabotage_behind: float = 0.00      # 落后时不做，先自己得分
     sabotage_level: float = 0.45
     sabotage_ahead: float = 0.60       # 领先时更值得拖时间
-    block: float = 0.25
+    # BLOCK 实验结论：顺路挡与刻意挡都不划算（净差 −0.5~−1），默认关闭。
+    block: float = 0.00
 
     def raid(self, ctx: Ctx) -> float:
         return self.raid_near_end if ctx.remaining_s <= 25.0 else self.raid_early

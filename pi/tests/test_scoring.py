@@ -96,6 +96,26 @@ class TestPlanner(unittest.TestCase):
         target, _ = pl.choose(_snap(done), self.pose(), PieceSide.RED, 100)
         self.assertIsNone(target)
 
+    def test_tail_raid_comes_from_action_ledger(self):
+        """收尾 25 s 内，账本用 RAID（+2V）压过普通推子，返回要拔的那枚对手子。"""
+        from decision.actions import Kind
+        pl = Planner()
+        own = _piece(1, PieceSide.RED, PieceType.CHARIOT, x=1200, y=850)
+        enemy_in_goal = _piece(9, PieceSide.WHITE, PieceType.GENERAL, x=2550, y=850,
+                               in_goal=RegionState.INSIDE_ENEMY_GOAL)
+        target, sit = pl.choose(_snap(own, enemy_in_goal),
+                                self.pose(x=1200, y=850), PieceSide.RED, 20)
+        self.assertIsNotNone(target)
+        self.assertEqual(target.piece_id, 9)
+        self.assertEqual(pl.last_action.kind, Kind.RAID)
+        self.assertEqual(sit.enemy_score, 10)
+
+    def test_field_frame_conversion(self):
+        """F 系（原点=发车区中心）→ 场地框：红队 +（150,150），白队两轴反向。"""
+        pl = Planner()
+        self.assertEqual(pl.to_field(0.0, 0.0, PieceSide.RED), (150.0, 150.0))
+        self.assertEqual(pl.to_field(0.0, 0.0, PieceSide.WHITE), (2850.0, 1850.0))
+
 
 if __name__ == "__main__":
     unittest.main()

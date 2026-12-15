@@ -70,9 +70,22 @@ class Params:
         if self["robot.pusher_clearance_mm"] >= self["piece.thickness_mm"]:
             problems.append("推板下沿必须低于棋子厚度（17 mm），否则推不动")
 
+        # 目标球门坐标在 F 系（原点=己方发车区中心，X→对方，Y→己方左侧）。
+        # 发车区在角上 300×300，中心框系 (150,150)；球门区在左/右墙 400×600，中心框系 (200,1000)。
+        gx, gy = self["field.goal_zone_mm"]
+        stx, sty = self["field.start_zone_mm"]
+        L, W = self["field.length_mm"], self["field.width_mm"]
+        exp_self = (gx / 2.0 - stx / 2.0, W / 2.0 - sty / 2.0)
+        exp_enemy = (L - gx / 2.0 - stx / 2.0, exp_self[1])
         sx, sy = self.self_goal_xy
-        if sx >= 0:
-            problems.append("己方球门应在身后（x < 0）：规程是“己方棋子进己方球门”才计分")
+        ex, ey = (float(v) for v in self["goals.enemy_goal_xy"])
+        if abs(sx - exp_self[0]) > 1.0 or abs(sy - exp_self[1]) > 1.0:
+            problems.append(
+                f"己方球门中心 F=({sx:.1f},{sy:.1f}) 应为 ({exp_self[0]:.1f},{exp_self[1]:.1f})"
+                "（规程：己方棋子进己方球门才计分；F 原点在角上的发车区中心）")
+        if abs(ex - exp_enemy[0]) > 1.0 or abs(ey - exp_enemy[1]) > 1.0:
+            problems.append(
+                f"对方球门中心 F=({ex:.1f},{ey:.1f}) 应为 ({exp_enemy[0]:.1f},{exp_enemy[1]:.1f})")
 
         problems.extend(self._check_fault_thresholds())
 

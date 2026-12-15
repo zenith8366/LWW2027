@@ -39,7 +39,7 @@ def test_three_across_fits_four_does_not():
 
     four = [mk(i, PieceType.SOLDIER, 1500, 900 + i * 90) for i in range(4)]
     cs = enumerate_clusters(four)
-    assert cs[0].n == 3, f"四枚跨度 270 > 268，只能带走三枚，实际 {cs[0].n}"
+    assert cs[0].n == 3, f"四枚跨度 270 > 201，只能带走三枚，实际 {cs[0].n}"
 
 
 def test_value_is_sum_of_scores():
@@ -57,8 +57,10 @@ def test_depth_limit_excludes_far_piece():
 
 # --------------------------------------------------------------- 评分
 def test_travel_time_matches_trapezoid():
-    # 900 mm、600 mm/s、1.5 m/s²：加速 120 mm、减速 120 mm、匀速 660 mm
-    assert abs(travel_time(900.0) - (0.4 + 1.1)) < 1e-6
+    # 900 mm、250 mm/s、1.5 m/s²：加速 20.83 mm、减速 20.83 mm、匀速 858.33 mm
+    # t = 2×v/a + (d − v²/a)/v = 0.3333 + 3.4333 = 3.7667 s
+    assert abs(travel_time(900.0) - (2 * 250.0 / 1500.0 + (900.0 - 250.0 ** 2 / 1500.0) / 250.0)) < 1e-6
+    assert abs(travel_time(900.0, 600.0) - 1.9) < 1e-6
 
 
 def test_score_prefers_value_over_distance():
