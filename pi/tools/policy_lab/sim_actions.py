@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from typing import Optional
 
 from decision.actions import (Ctx, Kind, Weights, make_block, make_clear,
@@ -21,12 +22,13 @@ from .sim_pack import BAND_HALF, MAX_TAKE, PackSim
 class ActionPolicySim(PackSim):
     def __init__(self, seed: int, weights: Optional[Weights] = None,
                  enable_block: bool = True, block_gate: str = "always",
-                 block_min_own_rate: float = 0.25, **kw):
+                 block_min_own_rate: float = 0.25, on_way_r: float = 450.0, **kw):
         super().__init__(seed, **kw)
         self.wt = weights or Weights()
         self.enable_block = enable_block
         self.block_gate = block_gate
         self.block_min_own_rate = block_min_own_rate
+        self.on_way_r = on_way_r
         self.kind_counts: dict = {}
 
     # ------------------------------------------------------------ 候选
@@ -57,7 +59,19 @@ class ActionPolicySim(PackSim):
             allow = (self.block_gate == "always"
                      or (self.block_gate == "no_push" and not owns)
                      or (self.block_gate == "low_rate" and own_best < self.block_min_own_rate))
-            if allow:
+            on_way = False
+            if self.block_gate == "on_way" and owns:
+                # 顺路：挡位点落在「我→当前最值钱那趟」的连线附近，就当成路过顺手挡
+                top = max(owns, key=lambda a: a.value_gain / max(a.t_total, 1e-6))
+                tx, ty = top.target_xy
+                vx, vy = tx - me[0], ty - me[1]
+                seg2 = vx * vx + vy * vy
+                if seg2 > 1e-6:
+                    u = ((opp[0] - me[0]) * vx + (opp[1] - me[1]) * vy) / seg2
+                    u = max(0.0, min(1.0, u))
+                    px, py = me[0] + u * vx, me[1] + u * vy
+                    on_way = math.hypot(px - opp[0], py - opp[1]) <= self.on_way_r
+            if allow or on_way:
                 cand = [p for p in w.pieces
                         if p.team == 1 and not w.field.in_opp_goal(p.xy)]
                 tgt = max(cand, key=lambda q: q.value, default=None)
@@ -65,7 +79,12 @@ class ActionPolicySim(PackSim):
                     dx, dy = tgt.xy[0] - opp[0], tgt.xy[1] - opp[1]
                     n = math.hypot(dx, dy) or 1.0
                     stand = (opp[0] + dx / n * 220.0, opp[1] + dy / n * 220.0)
-                    acts.append(make_block(me, stand, tgt.value, opp_xy=opp))
+                    blk = make_block(me, stand, tgt.value, opp_xy=opp)
+                    if on_way:
+                        # 顺路挡：不算整段路程，只算停 2 s + 绕到点上的小代价
+                        blk = replace(blk, t_route=min(blk.t_route, 2.0),
+                                      t_exec=2.0, note="顺路")
+                    acts.append(blk)
         return acts, ctx
 
     # ------------------------------------------------------------ 选
@@ -135,6 +154,8 @@ class ActionPolicySim(PackSim):
             plen = max(max(p.xy[0] for p in take) - 60.0, 120.0) if take else 120.0
             return 3.0 + d / 600.0 + 1.2 * (len(take) - 1) + plen / 150.0
         if a.kind == "block":
+            if a.note == "顺路":
+                return 2.0
             return 3.0 + d / 600.0 + 2.0
         return 3.0 + d / 600.0 + max(a.push_len, 0.0) / 150.0
 

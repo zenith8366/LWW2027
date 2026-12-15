@@ -45,6 +45,10 @@ def main(argv=None) -> int:
                                                 block_gate="low_rate")),
         ("E 新账本（BLOCK 关）", _run(ActionPolicySim, args.games,
                                       enable_block=False)),
+        ("F 新账本（顺路挡 r=450）", _run(ActionPolicySim, args.games,
+                                          block_gate="on_way", on_way_r=450.0)),
+        ("G 新账本（顺路挡 r=700）", _run(ActionPolicySim, args.games,
+                                          block_gate="on_way", on_way_r=700.0)),
     ]
 
     hdr = f"{'策略':<26}{'我方':>7}{'对方':>7}{'净差':>7}{'趟数':>7}{'枚/趟':>8}{'5%分位':>8}{'最差':>7}"
