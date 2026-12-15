@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""A/B：旧簇策略（PackSim）vs 新动作账本（ActionPolicySim），同一世界各跑 N 局。"""
+"""A/B：旧簇策略 vs 新动作账本（带 BLOCK 门槛），同一世界各跑 N 局。"""
 from __future__ import annotations
 
 import argparse
@@ -35,19 +35,25 @@ def main(argv=None) -> int:
     ap.add_argument("--games", type=int, default=200)
     args = ap.parse_args(argv)
 
-    base = _run(PackSim, args.games)
-    new = _run(ActionPolicySim, args.games)
-    new_nb = _run(ActionPolicySim, args.games, enable_block=False)
+    rows = [
+        ("A 旧簇策略（baseline）", _run(PackSim, args.games)),
+        ("B 新账本（BLOCK 常开）", _run(ActionPolicySim, args.games,
+                                        block_gate="always")),
+        ("C 新账本（BLOCK 仅空手）", _run(ActionPolicySim, args.games,
+                                          block_gate="no_push")),
+        ("D 新账本（BLOCK 低于 0.25/秒）", _run(ActionPolicySim, args.games,
+                                                block_gate="low_rate")),
+        ("E 新账本（BLOCK 关）", _run(ActionPolicySim, args.games,
+                                      enable_block=False)),
+    ]
 
-    hdr = f"{'策略':<22}{'我方':>7}{'对方':>7}{'净差':>7}{'趟数':>7}{'枚/趟':>8}{'5%分位':>8}{'最差':>7}"
+    hdr = f"{'策略':<26}{'我方':>7}{'对方':>7}{'净差':>7}{'趟数':>7}{'枚/趟':>8}{'5%分位':>8}{'最差':>7}"
     print(hdr)
-    for name, r in (("A 旧簇策略（baseline）", base),
-                    ("B 新动作账本", new),
-                    ("B' 新动作账本（关 BLOCK）", new_nb)):
-        print(f"{name:<22}{r['my']:>7.1f}{r['opp']:>7.1f}{r['net']:>+7.1f}"
+    for name, r in rows:
+        print(f"{name:<26}{r['my']:>7.1f}{r['opp']:>7.1f}{r['net']:>+7.1f}"
               f"{r['trips']:>7.1f}{r['take']:>8.2f}{r['p5']:>8.0f}{r['worst']:>7.0f}")
-    for name, r in (("B", new), ("B'", new_nb)):
-        print(f"{name} 动作构成： " + " ".join(f"{k}={v:.2f}" for k, v in sorted(r['kinds'].items())))
+    for name, r in rows[1:]:
+        print(f"{name:<26} " + " ".join(f"{k}={v:.2f}" for k, v in sorted(r['kinds'].items())))
     return 0
 
 

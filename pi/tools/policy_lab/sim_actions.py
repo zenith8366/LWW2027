@@ -20,10 +20,13 @@ from .sim_pack import BAND_HALF, MAX_TAKE, PackSim
 
 class ActionPolicySim(PackSim):
     def __init__(self, seed: int, weights: Optional[Weights] = None,
-                 enable_block: bool = True, **kw):
+                 enable_block: bool = True, block_gate: str = "always",
+                 block_min_own_rate: float = 0.25, **kw):
         super().__init__(seed, **kw)
         self.wt = weights or Weights()
         self.enable_block = enable_block
+        self.block_gate = block_gate
+        self.block_min_own_rate = block_min_own_rate
         self.kind_counts: dict = {}
 
     # ------------------------------------------------------------ 候选
@@ -49,14 +52,20 @@ class ActionPolicySim(PackSim):
                 acts.append(make_clear(me, p.xy, max(p.value, 3), opp_xy=opp))
 
         if self.enable_block:
-            cand = [p for p in w.pieces
-                    if p.team == 1 and not w.field.in_opp_goal(p.xy)]
-            tgt = max(cand, key=lambda q: q.value, default=None)
-            if tgt is not None:
-                dx, dy = tgt.xy[0] - opp[0], tgt.xy[1] - opp[1]
-                n = math.hypot(dx, dy) or 1.0
-                stand = (opp[0] + dx / n * 220.0, opp[1] + dy / n * 220.0)
-                acts.append(make_block(me, stand, tgt.value, opp_xy=opp))
+            owns = [a for a in acts if a.kind is Kind.OWN_PUSH]
+            own_best = max((a.value_gain / max(a.t_total, 1e-6) for a in owns), default=0.0)
+            allow = (self.block_gate == "always"
+                     or (self.block_gate == "no_push" and not owns)
+                     or (self.block_gate == "low_rate" and own_best < self.block_min_own_rate))
+            if allow:
+                cand = [p for p in w.pieces
+                        if p.team == 1 and not w.field.in_opp_goal(p.xy)]
+                tgt = max(cand, key=lambda q: q.value, default=None)
+                if tgt is not None:
+                    dx, dy = tgt.xy[0] - opp[0], tgt.xy[1] - opp[1]
+                    n = math.hypot(dx, dy) or 1.0
+                    stand = (opp[0] + dx / n * 220.0, opp[1] + dy / n * 220.0)
+                    acts.append(make_block(me, stand, tgt.value, opp_xy=opp))
         return acts, ctx
 
     # ------------------------------------------------------------ 选
