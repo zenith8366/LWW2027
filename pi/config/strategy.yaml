@@ -73,7 +73,7 @@ motion:
       distance_mm: 3
 
 fault:
-  battery_warn_v: 10.8
+  battery_warn_v: 10.8       # 需有效电池采样，当前接线未提供
   battery_stop_v: 10.0
   stall_duty_pct: 85
   stall_speed_mm_s: 5

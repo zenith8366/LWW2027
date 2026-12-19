@@ -33,7 +33,7 @@ typedef struct {
     uint16_t seq_out;
     int32_t  odom_x, odom_y, yaw_mdeg;
     int16_t  vx, w;
-    uint16_t battery_mv;
+    uint16_t battery_mv; /* 当前接线未采集电池电压，0 表示未知。 */
 } sys_t;
 
 static sys_t s_sys;
@@ -81,13 +81,9 @@ static void handle_frame(const proto_frame_t *fr)
         break;
 
     case MSG_CLEAR_FAULT:
-        if ((s_sys.fault & FAULT_EMERGENCY) && !HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_0)) {
-            /* 急停按钮还按着，不许清 */
-            proto_send_ack(fr->seq, RES_REJECTED);
-        } else {
-            s_sys.fault = FAULT_NONE;
-            proto_send_ack(fr->seq, RES_OK);
-        }
+        /* 当前接线未分配 PB0 输入，收到清故障命令时清除软件故障。 */
+        s_sys.fault = FAULT_NONE;
+        proto_send_ack(fr->seq, RES_OK);
         break;
 
     case MSG_QUERY:

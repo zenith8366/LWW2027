@@ -18,13 +18,36 @@ Core/Src/main.c                        初始化 + 1 kHz 控制环 + 20 Hz 标 S
 2. **`0x15 EMERGENCY_STOP` 必须立即断 PWM 并置 FAULT，任何状态下都受理**，清故障只能 `0x19`。
 3. **看门狗 500 ms**：主循环喂狗，串口解析线程不许直接操作电机。
 
+## 接线与供电
+
+完整线束与检查表见[小车搭建](../docs/02-硬件电控/小车搭建.md)。接线与 CubeMX 按下表规划。初始化进度见本文末尾。
+
+| 功能 | STM32 引脚 | 连接 |
+|---|---|---|
+| 左前驱动 | PA8 / PC8 | DRV8871 IN1 / IN2，TIM1_CH1 / GPIO |
+| 右前驱动 | PA9 / PC9 | DRV8871 IN1 / IN2，TIM1_CH2 / GPIO |
+| 左后驱动 | PA10 / PC10 | DRV8871 IN1 / IN2，TIM1_CH3 / GPIO |
+| 右后驱动 | PA11 / PC11 | DRV8871 IN1 / IN2，TIM1_CH4 / GPIO |
+| 左前编码器 A/B | PA0 / PA1 | TIM2 |
+| 右前编码器 A/B | PB4 / PB5 | TIM3，调试模式设为 Serial Wire |
+| 左后编码器 A/B | PB6 / PB7 | TIM4 |
+| 右后编码器 A/B | PC6 / PC7 | TIM8 |
+| UART TX/RX | PA2 / PA3 | Pi 物理针脚 10 / 8，另接公共 GND |
+| I²C SCL/SDA | PB10 / PB11 | TCA9548A 上游，3.3 V |
+| SPI SCK/MISO/MOSI | PA5 / PA6 / PA7 | ICM-20602 |
+| IMU CS/INT | PB12 / PB13 | ICM-20602 片选与中断 |
+
+3S 电池经 F_MAIN、SW1 接 PDB。PDB 经 F_COMPUTE、SW2 接 P23C。P23C 的 PD USB-C 口给 Pi 供电，另一路 5 V USB-C 给核心板供电。PDB 经 SW3 分出 F_MOTOR 和 F_SENS 两路。F_MOTOR 后的电池电压接四块 DRV8871 的 VM，F_SENS 后接 DCP3512。DCP3512 固定 5 V 给四个 ToF 供电。编码器、IMU 和 TCA9548A 使用核心板 3.3 V。
+
+接线前核对 PA11 的 USB FS 走线、核心板 3.3 V 余量和 TCA9548A 模块的上拉电压。当前未接电池采样，固件上报的 `battery_mv=0` 表示未知。PB0 和 PB1 未分配外部信号。软件故障通过明确的清除指令 `0x19` 清除。
+
 ## 驱动差异（详见《小车搭建》§三）
 
 | 驱动 | 引脚 | 正转 | 反转（倒推） |
 |---|---|---|---|
 | DRV8871（当前四轮） | IN1=PWM, IN2=DIR | IN2=0, IN1=d | IN2=1, IN1=1−d |
 
-倒推要慢就得让 IN1 占空比高（40 mm/s → 约 0.75），但**永远留 5% 余量**（`PWM_MAX_PERMILLE = 950`），否则 IN1=1 进刹车态。
+反向时 IN2=1，IN1 的高电平占空比按 1−d 换算。现有固件将最小反向目标限制为 50‰。实际速度需按电压和负载标定。
 
 `motor_apply()` 里按 `MOTOR_TYPE_*` 分支，**不要**把 1−d 的逻辑散到别处。
 
@@ -56,4 +79,6 @@ bash firmware/test/run_host_tests.sh    # 13 项检查：映射、下限、3 s �
 
 - 编码器 TIM2/3/4/8 的 CubeMX 初始化（PB4 必须把 Debug 设成 Serial Wire）
 - ICM-20602 SPI 读取与姿态解算
-- TOF 四路分时（若把测距也搬上 MCU）
+- 通过 I²C2 控制 TCA9548A，并由 STM32 分时读取四路 ToF
+
+当前 `MSG_SPEED` 分支只记录速度，尚未调用 `motor_set()` 更新四轮目标。`motor_stop_all()` 的 IN1/IN2 停止输出也需按驱动真值表核对。联调前先处理这两处。
