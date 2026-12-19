@@ -1,0 +1,4 @@
+# Keep CAD exports byte-identical across platforms.
+*.SLDASM binary
+*.SLDPRT binary
+*.STEP binary
