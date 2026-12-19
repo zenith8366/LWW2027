@@ -42,7 +42,7 @@ CFLAGS   = $(CPU) $(DEFS) $(INCS) -Og -g3 -std=gnu11 -Wall -Wextra \
 LDFLAGS  = $(CPU) -T$(LDSCRIPT) --specs=nano.specs --specs=nosys.specs \
            -Wl,--gc-sections -Wl,-Map=$(BUILD)/$(TARGET).map
 
-SRCS  = Core/Src/main.c Core/Src/proto.c Core/Src/motor.c
+SRCS  = Core/Src/main.c Core/Src/proto.c Core/Src/motor.c Core/Src/drive.c
 SRCS += $(HAL_DIR)/Src/stm32f4xx_hal.c \
         $(HAL_DIR)/Src/stm32f4xx_hal_cortex.c \
         $(HAL_DIR)/Src/stm32f4xx_hal_gpio.c \

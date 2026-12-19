@@ -66,6 +66,15 @@ class TestFrames(unittest.TestCase):
         got = P.FrameParser().feed(raw)
         self.assertEqual([f.seq for f in got], [1, 2])
 
+    def test_sync_bytes_inside_frame_are_payload(self):
+        payload = b"\x00\xaa\x55\xaa\x10\x00"
+        raw = P.pack_frame(P.MsgId.SPEED, 0xAA, payload) + P.pack_frame(P.MsgId.QUERY, 5)
+        parser = P.FrameParser()
+        got = []
+        for byte in raw:
+            got.extend(parser.feed(bytes([byte])))
+        self.assertEqual([(f.seq, f.payload) for f in got], [(0xAA, payload), (5, b"")])
+
 
 class TestStatus(unittest.TestCase):
     def test_parse_49_bytes(self):

@@ -27,6 +27,9 @@ typedef enum {
 
 typedef enum { WHEEL_FL = 0, WHEEL_FR, WHEEL_RL, WHEEL_RR, WHEEL_COUNT } wheel_t;
 
+#define MOTOR_MAX_PERMILLE          950
+#define MOTOR_MIN_REVERSE_PERMILLE   50
+
 void motor_init(motor_type_t type[WHEEL_COUNT]);
 void motor_stop_all(bool brake);      /* brake=true 短路刹车，false 滑行 */
 void motor_set(wheel_t w, int16_t permille);   /* -950..950，正=前进 */

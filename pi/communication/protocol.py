@@ -173,23 +173,15 @@ class FrameParser:
     def feed(self, data: bytes) -> list[Frame]:
         out: list[Frame] = []
         for b in data:
-            if self._expect_sof2:
-                self._expect_sof2 = False
-                if b == SOF2:
-                    self._buf.clear()
-                    self._buf.append(SOF1)
-                    self._buf.append(SOF2)
-                elif b == SOF1:
-                    self._expect_sof2 = True
-                continue
-
-            if b == SOF1:
-                self._expect_sof2 = True
-                continue
-
             if not self._buf:
-                continue  # 还没同步到帧头，丢弃
+                if self._expect_sof2 and b == SOF2:
+                    self._expect_sof2 = False
+                    self._buf.extend((SOF1, SOF2))
+                else:
+                    self._expect_sof2 = b == SOF1
+                continue
 
+            # Once a frame starts, sync bytes are ordinary header/payload data.
             self._buf.append(b)
             body_len = len(self._buf) - 2
 

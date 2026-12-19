@@ -66,8 +66,8 @@ bool proto_feed(uint8_t byte, proto_frame_t *out)
         s_buf[s_len++] = byte;
 
         if (s_total == 0 && (s_len - 2) == PROTO_HDR_LEN) {
-            uint8_t  ver  = s_buf[2];
-            uint8_t  plen = s_buf[7];
+            uint8_t ver = s_buf[2];
+            uint16_t plen = (uint16_t)(s_buf[6] | ((uint16_t)s_buf[7] << 8));
             if (ver != PROTO_VER || plen > PROTO_MAX_PAYLOAD) { parser_reset(); return false; }
             s_total = (uint16_t)(2 + PROTO_HDR_LEN + plen + 2);
         }
@@ -79,7 +79,7 @@ bool proto_feed(uint8_t byte, proto_frame_t *out)
             if (ok) {
                 out->msg_id = s_buf[3];
                 out->seq    = (uint16_t)(s_buf[4] | (s_buf[5] << 8));
-                out->len    = s_buf[7];
+                out->len    = s_buf[6];
                 memcpy(out->payload, &s_buf[8], out->len);
             }
             parser_reset();

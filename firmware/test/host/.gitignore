@@ -1,2 +1,5 @@
 t_motor
 t_motor.exe
+t_control
+t_control.exe
+firmware_entry.o
